@@ -24,6 +24,8 @@ final class ProposalTest extends WebTestCase
         $this->db->executeStatement('ALTER TABLE users ADD development_only boolean NOT NULL DEFAULT false');
         foreach(['20261018140000','20261018150000'] as $version) { require_once dirname(__DIR__).'/migrations/Version'.$version.'.php';$class='DoctrineMigrations\\Version'.$version;$migration=new $class($this->db,new \Psr\Log\NullLogger());$migration->up(new \Doctrine\DBAL\Schema\Schema());foreach($migration->getSql() as $sql) { $this->db->executeStatement($sql->getStatement()); } }
         $hash=password_hash('Proposal-test-2026!',PASSWORD_ARGON2ID);foreach(['admin'=>1,'admin2'=>1,'manager'=>2,'manager2'=>2,'user'=>3] as $name=>$role) { $this->ids[$name]=$this->db->fetchOne('INSERT INTO users (email,name,password_hash,role_id) VALUES (?,?,?,?) RETURNING id',[$name.'@example.test',ucfirst($name),$hash,$role]); }
+        $this->ids['store']=$this->db->fetchOne("INSERT INTO stores(code,name) VALUES('PROPOSAL','Propositions') RETURNING id");
+        foreach(['manager','manager2'] as $role) {$this->db->insert('user_stores',['user_id'=>$this->ids[$role],'store_id'=>$this->ids['store']]);}
     }
     protected function tearDown(): void { if($this->db->isTransactionActive()) { $this->db->rollBack(); }parent::tearDown(); }
     private function login(string $name='manager'): void
@@ -38,7 +40,7 @@ final class ProposalTest extends WebTestCase
     private function submit(array $body=[],string $key='proposal-create-key'): array { return $this->send('POST','/api/v1/article-proposals',$body?:$this->body(),$key); }
     private function published(array $extra=[]): array
     {
-        $this->login('admin');$result=$this->send('POST','/api/v1/articles',array_replace(['sku'=>'PUBLISHED','name'=>'Publié'],$extra),'published-article-key');self::assertResponseStatusCodeSame(201);return $result['data'];
+        $this->login('admin');$result=$this->send('POST','/api/v1/articles',array_replace(['sku'=>'PUBLISHED','name'=>'Publié','store_ids'=>[$this->ids['store']]],$extra),'published-article-key');self::assertResponseStatusCodeSame(201);return $result['data'];
     }
     public function testSubmissionLeavesCatalogueUnchangedAndOnlyAdministratorPublishes(): void
     {

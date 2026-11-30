@@ -33,6 +33,7 @@ final class StockTransferTest extends WebTestCase
         $this->db->insert('user_stores',['user_id'=>$this->users['manager'],'store_id'=>$this->stores['B']]);
         $this->db->insert('user_stores',['user_id'=>$this->users['single'],'store_id'=>$this->stores['A']]);
         $this->article=$this->db->fetchOne("INSERT INTO articles (sku,name) VALUES ('ENTRY','Article <script>fictif</script>') RETURNING id");$this->inactive=$this->db->fetchOne("INSERT INTO articles (sku,name,active) VALUES ('ARCHIVE','Archivé',false) RETURNING id");
+        $this->db->executeStatement('INSERT INTO stock_levels(article_id,store_id) VALUES(?,?) ON CONFLICT DO NOTHING',[$this->inactive,$this->stores['A']]);
     }
     protected function tearDown(): void { if($this->db->isTransactionActive()) { $this->db->rollBack(); }parent::tearDown(); }
     private function login(string $name='manager'): void

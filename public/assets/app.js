@@ -31,7 +31,10 @@ application.register('curatif-navigation', class extends Controller {
             const options = Array.from(global?.options || []);
             const option = options.find(item => item.value === store);
             const visible = store === '' ? options.some(item => item.dataset.curatif === '1') : option?.dataset.curatif === '1';
-            this.element.querySelectorAll('[data-ca-operation], [data-ca-group]').forEach(item => { item.hidden = !visible; });
+            const reels = store === '' ? options.some(item => item.dataset.reels === '1') : option?.dataset.reels === '1';
+            this.element.querySelectorAll('[data-ca-operation]').forEach(item => { item.hidden = !visible; });
+            this.element.querySelectorAll('[data-reels-operation]').forEach(item => { item.hidden = !reels; });
+            this.element.querySelectorAll('[data-ca-group]').forEach(item => { item.hidden = !visible && !reels; });
         };
         this.selects.forEach(select => select.addEventListener('change', this.update));
         this.update();
@@ -70,4 +73,21 @@ application.register('store-articles', class extends Controller {
             this.select.dispatchEvent(new Event('change', { bubbles: true }));
         }
     }
+});
+
+application.register('qr-labels', class extends Controller {
+    static targets = ['code', 'status', 'print'];
+    async connect() {
+        try {
+            const { BrowserQRCodeSvgWriter } = await import('./vendor/zxing.js?v=1317df0d8ef95f42');
+            if (!this.element.isConnected) return;
+            const writer = new BrowserQRCodeSvgWriter();
+            this.codeTargets.forEach(node => node.replaceChildren(writer.write(node.dataset.value, 160, 160)));
+            this.statusTarget.textContent = 'QR codes prêts à imprimer.';
+            this.printTarget.disabled = false;
+        } catch {
+            this.statusTarget.textContent = 'Impossible de préparer les QR codes. Rechargez la page avant d’imprimer.';
+        }
+    }
+    print() { if (!this.printTarget.disabled) window.print(); }
 });

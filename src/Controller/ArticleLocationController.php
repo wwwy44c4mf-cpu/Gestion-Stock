@@ -12,14 +12,14 @@ use Symfony\Component\Security\Csrf\{CsrfToken,CsrfTokenManagerInterface};
 final class ArticleLocationController extends AbstractController
 {
     public function __construct(private readonly ArticleLocations $locations,private readonly \App\Access\AccessDirectory $directory,
-        private readonly \App\Security\AccessIdentity $identity,private readonly \Doctrine\DBAL\Connection $db) {}
+        private readonly \App\Security\AccessIdentity $identity,private readonly \Doctrine\DBAL\Connection $db,private readonly \App\Access\CatalogDirectory $catalog) {}
     #[Route('/casages',name:'stocks_locations',methods:['GET'],defaults:['_camera_scan'=>true])]
     public function index(Request $request,\App\Ui\StoreContext $context): Response
     {
         try {
         $actor=$this->actor();$this->identity->requireRole($actor,\App\Security\Permission::LOCATION_WRITE);
         $stores=$this->directory->storeOptions($actor,\App\Security\Permission::LOCATION_WRITE);
-        $articles=$this->db->fetchAllAssociative('SELECT id,sku,name,active FROM articles ORDER BY name,id');
+        $scope=$this->catalog->managerScope($actor,'a.id');$articles=$this->db->fetchAllAssociative('SELECT a.id,a.sku,a.name,a.active FROM articles a WHERE a.deleted_at IS NULL AND ('.$scope->condition.') ORDER BY a.name,a.id',$scope->parameters);
         $item=['store_id'=>$context->preferred($request,$actor,$stores)??'','article_id'=>''];
         foreach($request->query->all() as $name=>$value) {
             if(!array_key_exists($name,$item)||!is_string($value)||!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/Di',$value)) {throw new ApiProblem(422,'invalid_query','Présélection invalide.');}

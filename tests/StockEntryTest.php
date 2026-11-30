@@ -31,6 +31,7 @@ final class StockEntryTest extends WebTestCase
         $this->db->executeStatement('UPDATE stores SET active = false WHERE id = ?',[$this->stores['D']]);
         foreach(['manager','user'] as $name) { foreach(['A','D'] as $code) { $this->db->insert('user_stores',['user_id'=>$this->users[$name],'store_id'=>$this->stores[$code]]); } }
         $this->article=$this->db->fetchOne("INSERT INTO articles (sku,name) VALUES ('ENTRY','Article <script>fictif</script>') RETURNING id");$this->inactive=$this->db->fetchOne("INSERT INTO articles (sku,name,active) VALUES ('ARCHIVE','Archivé',false) RETURNING id");
+        foreach([$this->article,$this->inactive] as $article) {$this->db->executeStatement('INSERT INTO stock_levels(article_id,store_id) VALUES(?,?) ON CONFLICT DO NOTHING',[$article,$this->stores['A']]);}
     }
     protected function tearDown(): void { if($this->db->isTransactionActive()) { $this->db->rollBack(); }parent::tearDown(); }
     private function login(string $name='manager'): void

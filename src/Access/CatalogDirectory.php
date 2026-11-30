@@ -11,7 +11,7 @@ use App\Security\Permission;
 use App\Security\StockUser;
 use Doctrine\DBAL\Connection;
 
-/** Global descriptive catalogue: never joins stock, movements or private user data. */
+/** Descriptive catalogue; manager scope is the union of assigned active store/article pairs. */
 final class CatalogDirectory
 {
     public function __construct(private readonly Connection $db, private readonly AccessIdentity $identity,private readonly \App\Security\AccessPolicy $policy) {}
@@ -19,6 +19,7 @@ final class CatalogDirectory
     {
         $this->identity->requireRole($actor, Permission::CATALOG_READ); $table = $this->table($kind);
         $where = [$kind === 'article' ? 'r.deleted_at IS NULL' : 'TRUE']; $parameters = [];
+        if($kind==='article') {$scope=$this->managerScope($actor,'r.id');$where[]=$scope->condition;$parameters=$scope->parameters;}
         if($kind==='article'&&isset($filters['store_id'])) {
             $this->policy->assert($actor,Permission::STOCK_READ,\App\Security\AccessTarget::store($filters['store_id']));
             $where[]=StoreArticles::condition('r.id','?');array_push($parameters,$filters['store_id'],$filters['store_id'],$filters['store_id'],$filters['store_id']);
@@ -42,10 +43,11 @@ final class CatalogDirectory
         $rows = $this->db->fetchAllAssociative('SELECT r.* FROM '.$table.' r WHERE '.$condition.' ORDER BY '.$sortExpression.' '.strtoupper($order).', r.id LIMIT '.$pagination->limit.' OFFSET '.$pagination->offset(), $parameters);
         return $pagination->response(array_map(fn(array $row) => $this->resource($kind, $row), $rows), $total);
     }
-    public function get(StockUser $actor, string $kind, string $id): array
+    public function get(StockUser $actor, string $kind, string $id,bool $scopeManager=true): array
     {
         $this->identity->requireRole($actor, Permission::CATALOG_READ); $this->uuid($id);
         $row = $this->db->fetchAssociative('SELECT * FROM '.$this->table($kind).' WHERE id = ?', [$id]);
+        if ($row && $kind==='article' && $scopeManager) {$this->assertArticleScope($actor,$id);}
         if (!$row) { throw new ApiProblem(404, 'catalog_resource_not_found', 'Ressource du catalogue introuvable.'); }
         return ['data' => $this->resource($kind, $row)];
     }
@@ -53,6 +55,11 @@ final class CatalogDirectory
     {
         $this->identity->requireRole($actor, Permission::CATALOG_READ);
         $code = ArticleCodes::one($code);
+        if(str_starts_with($code,'gstock:article:')) {
+            $id=substr($code,15);$this->uuid($id);
+            if(!$this->db->fetchOne('SELECT 1 FROM articles WHERE id=? AND deleted_at IS NULL',[$id])) {throw new ApiProblem(404,'unknown_scan_code','Cet article a été supprimé ou ce QR code est inconnu.');}
+            return $this->get($actor,'article',$id);
+        }
         $id = $this->db->fetchOne('SELECT article_id FROM article_scan_codes WHERE code = ?', [$code]);
         if (!$id) { throw new ApiProblem(404, 'unknown_scan_code', 'Code inconnu. Sélectionnez l’article manuellement, puis faites associer ce code au catalogue.'); }
         return $this->get($actor, 'article', $id);
@@ -66,13 +73,24 @@ final class CatalogDirectory
     public function activeArticleOptions(StockUser $actor): array
     {
         $this->identity->requireRole($actor, Permission::CATALOG_READ);
-        return $this->db->fetchAllAssociative('SELECT id,sku,name FROM articles WHERE active ORDER BY sku,id');
+        $scope=$this->managerScope($actor,'a.id');return $this->db->fetchAllAssociative('SELECT a.id,a.sku,a.name FROM articles a WHERE a.active AND a.deleted_at IS NULL AND ('.$scope->condition.') ORDER BY a.sku,a.id',$scope->parameters);
     }
     /** Adjustments may rectify the remaining balance of an archived article. */
     public function articleOptions(StockUser $actor): array
     {
         $this->identity->requireRole($actor, Permission::ADJUSTMENT_CREATE);
-        return $this->db->fetchAllAssociative('SELECT id,sku,name,active FROM articles ORDER BY sku,id');
+        $scope=$this->managerScope($actor,'a.id');return $this->db->fetchAllAssociative('SELECT a.id,a.sku,a.name,a.active FROM articles a WHERE a.deleted_at IS NULL AND ('.$scope->condition.') ORDER BY a.sku,a.id',$scope->parameters);
+    }
+    public function managerScope(StockUser $actor,string $article): \App\Security\SqlScope
+    {
+        if($actor->role!=='MANAGER') {return new \App\Security\SqlScope('TRUE',[]);}
+        $scope=$this->policy->storeScope($actor);
+        return new \App\Security\SqlScope('EXISTS(SELECT 1 FROM stores s WHERE s.deleted_at IS NULL AND ('.$scope->condition.') AND '.StoreArticles::condition($article,'s.id').')',$scope->parameters);
+    }
+    public function assertArticleScope(StockUser $actor,string $id): void
+    {
+        $scope=$this->managerScope($actor,'a.id');
+        if(!$this->db->fetchOne('SELECT 1 FROM articles a WHERE a.id=? AND ('.$scope->condition.')',[$id,...$scope->parameters])) {throw new ApiProblem(404,'article_not_found','Article introuvable dans vos magasins autorisés.');}
     }
     private function table(string $kind): string { return match ($kind) { 'article' => 'articles', 'category' => 'categories', default => throw new \InvalidArgumentException('Invalid catalogue kind.') }; }
     private function resource(string $kind, array $row): array

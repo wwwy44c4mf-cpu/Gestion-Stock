@@ -32,7 +32,7 @@ final class StockDirectory
     public function detail(StockUser $actor, string $storeId, string $articleId): array
     {
         $this->policy->assert($actor, Permission::STOCK_READ, AccessTarget::store($storeId));
-        $article = $this->catalog->get($actor, 'article', $articleId)['data'];
+        $article = $this->catalog->get($actor, 'article', $articleId,false)['data'];
         $rows=$this->read($actor,['store_id'=>$storeId,'article_id'=>$article['id']],false)['page']['data'];
         if($rows===[]) {throw new ApiProblem(404,'resource_not_found','Ressource introuvable.');}
         return ['data'=>$rows[0]];
@@ -42,7 +42,7 @@ final class StockDirectory
     public function history(StockUser $actor, string $storeId, string $articleId, array $filters = []): array
     {
         $this->policy->assert($actor, Permission::MOVEMENT_READ, AccessTarget::store($storeId));
-        $article = $this->catalog->get($actor, 'article', $articleId)['data'];
+        $article = $this->catalog->get($actor, 'article', $articleId,false)['data'];
         $pagination = new Pagination($filters['page'] ?? 1, $filters['limit'] ?? 25);
         $where = 'article_id = ? AND (source_store_id = ? OR destination_store_id = ?)';
         $parameters = [$article['id'], $storeId, $storeId];
@@ -57,8 +57,8 @@ final class StockDirectory
         $scope = $this->policy->storeScope($actor);
         if (isset($filters['store_id'])) { $this->policy->assert($actor, Permission::STOCK_READ, AccessTarget::store($filters['store_id'])); }
         $where = [$scope->condition,'s.deleted_at IS NULL']; $parameters = $scope->parameters;
-        if($establishedOnly) {$where[]=StoreArticles::visible('a.id','s.id');}
-        if($establishedOnly&&isset($filters['store_id'])) {$where[]=StoreArticles::condition('a.id','s.id');}
+        if($establishedOnly) {$where[]='a.deleted_at IS NULL';$where[]=StoreArticles::visible('a.id','s.id');}
+        if($establishedOnly&&(isset($filters['store_id'])||$actor->role==='MANAGER')) {$where[]=StoreArticles::condition('a.id','s.id');}
         foreach (['store_id' => 's.id', 'article_id' => 'a.id', 'category_id' => 'a.category_id'] as $key => $column) {
             if (isset($filters[$key])) { $where[] = $column.' = ?'; $parameters[] = $filters[$key]; }
         }

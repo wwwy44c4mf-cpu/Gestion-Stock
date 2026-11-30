@@ -56,11 +56,11 @@ final class StockConsultationTest extends WebTestCase
     public function testFiltersNeverBroadenScopeAndNoStockRowsAreWrittenByReads(): void
     {
         $this->login('manager'); $before = $this->db->fetchAllAssociative('SELECT * FROM stock_levels ORDER BY article_id,store_id');
-        $result = $this->get('/api/v1/stocks'); self::assertSame(8,$result['meta']['total']); $this->valid($result,'StockLevelPage');
+        $result = $this->get('/api/v1/stocks'); self::assertSame(3,$result['meta']['total']); $this->valid($result,'StockLevelPage');
         $filtered = $this->get('/api/v1/stocks?q=vis&category_id='.$this->categories['Alpha'].'&store_id='.$this->stores['A'].'&status=below_threshold&sort=quantity&order=desc'); self::assertCount(1,$filtered['data']);self::assertSame(5,$filtered['data'][0]['quantity']);
         $zero = $this->get('/api/v1/stores/'.$this->stores['A'].'/stocks?status=out_of_stock'); self::assertSame(1,$zero['meta']['total']);self::assertSame([$this->articles['REF-2']],array_column($zero['data'],'article_id'));
         $threshold = $this->get('/api/v1/stores/'.$this->stores['A'].'/stocks?status=below_threshold'); self::assertSame(2,$threshold['meta']['total']);
-        $literal = $this->get('/api/v1/stocks?q=%25'); self::assertSame(2,$literal['meta']['total']);
+        $literal = $this->get('/api/v1/stocks?q=%25'); self::assertSame(0,$literal['meta']['total']);
         self::assertSame($before,$this->db->fetchAllAssociative('SELECT * FROM stock_levels ORDER BY article_id,store_id'));
         foreach (['C','D'] as $code) { $this->get('/api/v1/stocks?store_id='.$this->stores[$code],404); $this->get('/api/v1/stores/'.$this->stores[$code].'/stocks',404); $this->get('/api/v1/articles/'.$this->articles['REF-1'].'/stocks?store_id='.$this->stores[$code],404); }
     }
@@ -70,7 +70,7 @@ final class StockConsultationTest extends WebTestCase
         self::assertSame('7',$this->get($path.'?store_id='.$this->stores['B'])['data']['total_quantity']);
         $this->db->executeStatement('DELETE FROM user_stores WHERE user_id = ? AND store_id = ?',[$this->users['manager'],$this->stores['B']]);
         self::assertSame('5',$this->get($path)['data']['total_quantity']); $this->get($path.'?store_id='.$this->stores['B'],404);
-        $this->db->executeStatement('UPDATE stores SET active = false WHERE id = ?',[$this->stores['A']]); self::assertSame('0',$this->get($path)['data']['total_quantity']);
+        $this->db->executeStatement('UPDATE stores SET active = false WHERE id = ?',[$this->stores['A']]); $this->get($path,404);
         $this->login('admin'); self::assertSame('1112',$this->get($path)['data']['total_quantity']);
     }
     public function testInvalidQueriesAndUnknownIdentifiersHaveExplicitErrors(): void
@@ -107,7 +107,7 @@ final class StockConsultationTest extends WebTestCase
         $form = $crawler->selectButton('Choisir')->form(['store_id'=>$this->stores['B']]); $this->client->submit($form); self::assertResponseStatusCodeSame(303);
         $this->client->request('GET','/stocks'); self::assertResponseIsSuccessful(); self::assertSelectorExists('#stock-store option[selected][value="'.$this->stores['B'].'"]'); self::assertSelectorTextNotContains('tbody','Magasin A');
         $this->client->request('GET','/stocks?store_id='); self::assertResponseIsSuccessful(); self::assertSelectorTextContains('tbody','Magasin A'); self::assertSelectorTextContains('tbody','Magasin B');
-        self::assertSame(8,$this->get('/api/v1/stocks')['meta']['total']);
+        self::assertSame(3,$this->get('/api/v1/stocks')['meta']['total']);
         $this->db->executeStatement('DELETE FROM user_stores WHERE user_id = ? AND store_id = ?',[$this->users['manager'],$this->stores['B']]);
         $this->client->request('GET','/stocks');self::assertResponseIsSuccessful();self::assertSelectorNotExists('#magasin option[selected]');self::assertSelectorTextNotContains('tbody','Magasin B');
     }

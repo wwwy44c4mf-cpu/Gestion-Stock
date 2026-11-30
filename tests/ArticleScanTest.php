@@ -71,14 +71,14 @@ final class ArticleScanTest extends WebTestCase
         $this->client->request('POST','/api/v1/articles/resolve-code',server:['CONTENT_TYPE'=>'application/json'],content:'{"code":"unknown"}');self::assertResponseStatusCodeSame(403);
         self::assertSame(0,(int)$this->db->fetchOne('SELECT count(*) FROM articles'));
     }
-    public function testManagerProposesCodesAndOnlyAdministratorPublishes(): void
+    public function testManagerEditsAssignedCodesAndUserCannotPublish(): void
     {
-        $a=$this->article('FIRST');$this->login('manager');
-        $this->api('PATCH','/api/v1/articles/'.$a['id'],['version'=>1,'scan_codes'=>['NEW']]);self::assertResponseStatusCodeSame(403);
-        $p=$this->api('POST','/api/v1/article-proposals',['operation'=>'update','article_id'=>$a['id'],'base_version'=>1,'payload'=>['scan_codes'=>['NEW']]])['data'];self::assertResponseStatusCodeSame(201);
-        $this->resolve('NEW');self::assertResponseStatusCodeSame(404);
-        $this->login('admin');$this->api('POST','/api/v1/article-proposals/'.$p['id'].'/review',['decision'=>'approved']);self::assertResponseIsSuccessful();
-        $this->login('user');self::assertSame($a['id'],$this->resolve('NEW')['data']['id']);
+        $a=$this->article('FIRST');$store=$this->db->fetchOne("INSERT INTO stores(code,name) VALUES('SCAN','Scan') RETURNING id");
+        $this->db->executeStatement("INSERT INTO user_stores(user_id,store_id) SELECT id,? FROM users WHERE email='manager@example.test'",[$store]);
+        $this->db->insert('stock_levels',['article_id'=>$a['id'],'store_id'=>$store,'quantity'=>0]);
+        $this->login('manager');$this->api('PATCH','/api/v1/articles/'.$a['id'],['version'=>1,'scan_codes'=>['NEW']]);self::assertResponseIsSuccessful();
+        self::assertSame($a['id'],$this->resolve('NEW')['data']['id']);
+        $this->login('user');$this->api('PATCH','/api/v1/articles/'.$a['id'],['version'=>2,'scan_codes'=>['FORBIDDEN']]);self::assertResponseStatusCodeSame(403);
     }
     public function testDatabaseRegistryRollsBackDuplicateAndUnversionedChanges(): void
     {

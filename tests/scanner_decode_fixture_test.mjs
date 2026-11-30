@@ -1,7 +1,11 @@
+import './qr_labels_test.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { BrowserMultiFormatReader } from '../public/assets/vendor/zxing.js';
+const vendorSource = await readFile(new URL('../public/assets/vendor/zxing.js', import.meta.url), 'utf8');
+const { BrowserMultiFormatReader } = await import(
+    `data:text/javascript;base64,${Buffer.from(vendorSource).toString('base64')}`
+);
 
 // Synthetic pixel fixtures: no camera, network or photos from the installation.
 const fixtures = JSON.parse(await readFile(new URL('Fixtures/scan_codes.json', import.meta.url), 'utf8'));

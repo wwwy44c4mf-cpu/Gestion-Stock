@@ -63,6 +63,7 @@ final class Dashboard
         if (isset($filters['store_id'])) { $movementWhere[] = '(m.source_store_id=? OR m.destination_store_id=?)'; array_push($movementParams, $filters['store_id'], $filters['store_id']); }
         if (isset($filters['category_id'])) { $movementWhere[] = 'a.category_id=?'; $movementParams[] = $filters['category_id']; }
         foreach ($bounds as $key => $instant) { $movementWhere[] = 'm.created_at '.($key === 'date_from' ? '>=' : '<').' to_timestamp(?)'; $movementParams[] = $instant; }
+        if($actor->role==='MANAGER') {$categoryWhere.=' AND EXISTS(SELECT 1 FROM allowed_stores s WHERE '.\App\Access\StoreArticles::condition('a.id','s.id').')';}
         $sql .= ', allowed_stores AS (SELECT s.id FROM stores s WHERE '.implode(' AND ', $storeWhere).'),
             catalogue AS (SELECT a.* FROM articles a WHERE '.$categoryWhere.'),
             positions AS (SELECT s.id store_id,a.id article_id,coalesce(sl.quantity,0) quantity,sl.low_threshold FROM allowed_stores s CROSS JOIN catalogue a LEFT JOIN stock_levels sl ON sl.store_id=s.id AND sl.article_id=a.id WHERE NOT coalesce((to_jsonb(sl)->>\'withdrawn\')::boolean,false)),

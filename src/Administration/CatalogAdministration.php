@@ -20,10 +20,11 @@ final class CatalogAdministration
 {
     public function __construct(private readonly Connection $db, private readonly AccessIdentity $identity,
         private readonly CatalogDirectory $directory, private readonly OpenApiContract $contract,
-        private readonly IdempotencyKey $keys, #[Autowire('%kernel.secret%')] private readonly string $secret) {}
+        private readonly IdempotencyKey $keys, #[Autowire('%kernel.secret%')] private readonly string $secret,
+        private readonly \App\Security\AccessPolicy $policy,private readonly \App\Access\StoreArticles $storeArticles) {}
     public function get(StockUser $actor, string $kind, string $id): array
     {
-        $this->identity->requireRole($actor, Permission::CATALOG_ADMIN);
+        $this->identity->requireRole($actor, $kind==='article'?Permission::CATALOG_EDIT:Permission::CATALOG_ADMIN);
         $result = $this->directory->get($actor, $kind, $id);
         if ($kind === 'article' && $result['data']['deleted_at'] !== null) { throw new ApiProblem(409,'deleted_article','Cet article a été supprimé du catalogue. Son historique et ses stocks sont conservés.'); }
         return $result;
@@ -55,6 +56,15 @@ final class CatalogAdministration
                     $this->categoryTarget($body->parent_id ?? null);
                     $id = $this->db->fetchOne('INSERT INTO categories (name,parent_id,active) VALUES (?,?,?) RETURNING id', [trim($body->name),$body->parent_id ?? null,$body->active ?? true], [\Doctrine\DBAL\ParameterType::STRING,\Doctrine\DBAL\ParameterType::STRING,\Doctrine\DBAL\ParameterType::BOOLEAN]);
                 }
+                if($kind==='article') {
+                    $stores=$body->store_ids??[];
+                    if($actor->role==='MANAGER' && $stores===[]) {
+                        $scope=$this->policy->storeScope($actor,Permission::LOCATION_WRITE);
+                        $stores=$this->db->fetchFirstColumn('SELECT s.id FROM stores s WHERE s.deleted_at IS NULL AND ('.$scope->condition.') ORDER BY s.id',$scope->parameters);
+                        if(count($stores)!==1) {throw new ApiProblem(422,'choose_article_stores','Cochez au moins un de vos magasins pour cet article.');}
+                    }
+                    foreach($stores as $store) {$this->storeArticles->establish($actor,$store,$id);}
+                }
                 $response = $this->directory->get($actor, $kind, $id);
                 $this->audit($actor, $kind, $id, $kind.'.created', array_keys(get_object_vars($body)));
                 $this->db->executeStatement('INSERT INTO catalog_creation_requests (actor_id,resource_type,request_key,request_fingerprint,article_id,category_id,response) VALUES (?,?,?,?,?,?,?::jsonb)', [$actor->id,$kind,$key,$fingerprint,$kind === 'article' ? $id : null,$kind === 'category' ? $id : null,json_encode($response,JSON_THROW_ON_ERROR)]);
@@ -64,9 +74,10 @@ final class CatalogAdministration
     }
     public function update(StockUser $actor, string $kind, string $id, \stdClass $body): array
     {
-        $this->identity->requireRole($actor, Permission::CATALOG_ADMIN); $this->validate($kind, $body, false);
-        return $this->db->transactional(function () use ($actor,$kind,$id,$body): array {
-            $this->lock($actor); $before = $this->directory->get($actor,$kind,$id)['data']; $id = $before['id'];
+        $permission=$kind==='article'?Permission::CATALOG_EDIT:Permission::CATALOG_ADMIN;
+        $this->identity->requireRole($actor,$permission); $this->validate($kind, $body, false);
+        return $this->db->transactional(function () use ($actor,$kind,$id,$body,$permission): array {
+            $this->lock($actor,$permission); $before = $this->directory->get($actor,$kind,$id)['data']; $id = $before['id'];
             if ($kind === 'article' && $before['deleted_at'] !== null) { throw new ApiProblem(409,'deleted_article','Cet article a été supprimé du catalogue. Son historique et ses stocks sont conservés.'); }
             if ($kind === 'article' && isset($body->scan_codes)) { $this->checkCodes($body->scan_codes, $id); }
             if ($kind === 'article' && $body->version !== $before['version']) { throw new ApiProblem(409, 'stale_article', 'Cet article a été modifié. Rechargez sa fiche avant de réessayer.'); }
@@ -128,7 +139,7 @@ final class CatalogAdministration
         if ($operation === 'create') {
             $this->categoryTarget($payload->category_id ?? null);
             $this->checkCodes($payload->scan_codes ?? []);
-            if ($this->db->fetchOne('SELECT 1 FROM articles WHERE lower(btrim(sku)) = lower(btrim(?))',[ $payload->sku ])) { throw new ApiProblem(409,'sku_already_used','Cette référence existe déjà dans le catalogue.'); }
+            if ($this->db->fetchOne('SELECT 1 FROM articles WHERE deleted_at IS NULL AND lower(btrim(sku)) = lower(btrim(?))',[ $payload->sku ])) { throw new ApiProblem(409,'sku_already_used','Cette référence existe déjà dans le catalogue.'); }
             return;
         }
         if ($articleId === null || $version === null) { throw new ApiProblem(422,'invalid_proposal','L’article et sa version sont obligatoires.'); }

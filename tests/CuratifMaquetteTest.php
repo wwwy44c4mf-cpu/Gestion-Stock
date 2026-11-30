@@ -19,7 +19,7 @@ final class CuratifMaquetteTest extends WebTestCase
         foreach(glob(dirname(__DIR__).'/migrations/Version*.php') as $file) {require_once $file;$class='DoctrineMigrations\\'.basename($file,'.php');$m=new $class($this->db,new \Psr\Log\NullLogger());$m->up(new \Doctrine\DBAL\Schema\Schema());foreach($m->getSql() as $sql) {$this->db->executeStatement($sql->getStatement());}}
         $this->db->executeStatement("CREATE TABLE messenger_messages(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,body text NOT NULL,headers text NOT NULL DEFAULT '{}',queue_name text NOT NULL DEFAULT 'notifications',created_at timestamp NOT NULL DEFAULT clock_timestamp(),available_at timestamp NOT NULL DEFAULT clock_timestamp(),delivered_at timestamp)");
         foreach(['admin'=>1,'manager'=>2,'user'=>3,'other'=>3] as $name=>$role) {$this->db->insert('users',['name'=>$name,'email'=>$name.'@example.test','role_id'=>$role,'password_hash'=>password_hash('Fictitious-CA-2026!',PASSWORD_ARGON2ID)]);$this->actors[$name]=static::getContainer()->get(StockUserProvider::class)->loadUserByIdentifier($name.'@example.test');}
-        foreach(['A','B'] as $code) {$this->stores[$code]=$this->db->fetchOne('INSERT INTO stores(code,name) VALUES(?,?) RETURNING id',[$code,'Magasin '.$code]);}
+        foreach(['A','B'] as $code) {$this->stores[$code]=$this->db->fetchOne('INSERT INTO stores(code,name,reels_enabled) VALUES(?,?,true) RETURNING id',[$code,'Magasin '.$code]);}
         $this->db->insert('user_stores',['user_id'=>$this->actors['manager']->id,'store_id'=>$this->stores['A']]);$this->db->insert('user_stores',['user_id'=>$this->actors['user']->id,'store_id'=>$this->stores['A']]);$this->db->insert('user_stores',['user_id'=>$this->actors['other']->id,'store_id'=>$this->stores['A']]);
         $this->article=$this->db->fetchOne("INSERT INTO articles(sku,name) VALUES('NORMAL','Article courant') RETURNING id");
         $cat=$this->db->fetchOne("INSERT INTO categories(name,tracks_reels) VALUES('Touret',true) RETURNING id");$this->cable=$this->db->fetchOne("INSERT INTO articles(sku,name,category_id) VALUES('CABLE','Câble',?) RETURNING id",[$cat]);
@@ -28,12 +28,12 @@ final class CuratifMaquetteTest extends WebTestCase
     protected function tearDown(): void {if($this->db->isTransactionActive()) {$this->db->rollBack();}parent::tearDown();}
     private function move(string $type,int $quantity): array {return static::getContainer()->get(StockMovementEngine::class)->record($this->actors['admin'],$type,(object)['article_id'=>$this->article,'store_id'=>$this->stores['A'],'quantity'=>$quantity,'reason'=>'Fictif'],bin2hex(random_bytes(16)));}
     private function denied(callable $f,int $status): void {try {$f();self::fail('Refus attendu');}catch(ApiProblem $e) {self::assertSame($status,$e->status,$e->getMessage());}}
-    public function testManagerCreatesArticleDirectlyButCannotEditOrCreateCategory(): void
+    public function testManagerCreatesAndEditsArticleButCannotCreateCategory(): void
     {
         $this->client->loginUser($this->actors['manager']);$crawler=$this->client->request('GET','/administration/articles/nouveau');self::assertResponseIsSuccessful();
         $this->client->submit($crawler->selectButton('Créer l’article')->form(['sku'=>'MANAGER-CREATE','name'=>'Création directe']));self::assertResponseStatusCodeSame(303);self::assertStringContainsString('/articles/',$this->client->getResponse()->headers->get('Location'));
         $id=$this->db->fetchOne("SELECT id FROM articles WHERE sku='MANAGER-CREATE'");self::assertNotFalse($id);self::assertSame(0,(int)$this->db->fetchOne('SELECT count(*) FROM article_proposals'));
-        $this->client->request('GET','/administration/articles/'.$id.'/modifier');self::assertResponseStatusCodeSame(403);$this->client->request('GET','/administration/categories/nouvelle');self::assertResponseStatusCodeSame(403);
+        $this->client->request('GET','/administration/articles/'.$id.'/modifier');self::assertResponseIsSuccessful();$this->client->request('GET','/administration/categories/nouvelle');self::assertResponseStatusCodeSame(403);
     }
     public function testUnlinkedReturnCreditsAssignedStoreWithoutInventedConsumptionAndReplaysOnce(): void
     {
@@ -179,10 +179,10 @@ final class CuratifMaquetteTest extends WebTestCase
     {
         $this->client->loginUser($this->actors['manager']);$before=(int)$this->db->fetchOne('SELECT count(*) FROM stock_movements');
         $crawler=$this->client->request('GET','/administration/articles/nouveau');
-        $form=$crawler->selectButton('Créer l’article')->form(['sku'=>'NEW-A','name'=>'Article du magasin A','location_store_id'=>$this->stores['A'],'location'=>'']);
+        $form=$crawler->selectButton('Créer l’article')->form(['sku'=>'NEW-A','name'=>'Article du magasin A','store_ids'=>[$this->stores['A']],'location_store_id'=>$this->stores['A'],'location'=>'']);
         $this->client->submit($form);self::assertResponseStatusCodeSame(303);$id=$this->db->fetchOne("SELECT id FROM articles WHERE sku='NEW-A'");self::assertNotFalse($id);
         self::assertSame(0,(int)$this->db->fetchOne('SELECT quantity FROM stock_levels WHERE article_id=? AND store_id=?',[$id,$this->stores['A']]));self::assertSame($before,(int)$this->db->fetchOne('SELECT count(*) FROM stock_movements'));
-        $crawler=$this->client->request('GET','/administration/articles/nouveau');$values=$crawler->selectButton('Créer l’article')->form(['sku'=>'NO-B','name'=>'Magasin interdit'])->getPhpValues();$values['location_store_id']=$this->stores['B'];
+        $crawler=$this->client->request('GET','/administration/articles/nouveau');$values=$crawler->selectButton('Créer l’article')->form(['sku'=>'NO-B','name'=>'Magasin interdit'])->getPhpValues();$values['store_ids']=[$this->stores['B']];
         $this->client->request('POST','/administration/articles/nouveau',$values);self::assertResponseStatusCodeSame(404);self::assertFalse($this->db->fetchOne("SELECT 1 FROM articles WHERE sku='NO-B'"));
         self::assertSame(0,(int)$this->db->fetchOne('SELECT count(*) FROM stock_reconciliation WHERE missing_balance OR difference<>0'));
     }
@@ -200,7 +200,7 @@ final class CuratifMaquetteTest extends WebTestCase
     public function testCuratifTabsFollowStoreConfigurationAndCanBeDisabledForConso(): void
     {
         $stores=static::getContainer()->get(\App\Administration\StoreAdministration::class);
-        $stores->update($this->actors['admin'],$this->stores['A'],(object)['ca_enabled'=>true]);$stores->update($this->actors['admin'],$this->stores['B'],(object)['ca_enabled'=>false]);
+        $stores->update($this->actors['admin'],$this->stores['A'],(object)['ca_enabled'=>true,'reels_enabled'=>true]);$stores->update($this->actors['admin'],$this->stores['B'],(object)['ca_enabled'=>false,'reels_enabled'=>false]);
         $context=static::getContainer()->get(\App\Ui\StoreContext::class);$this->client->loginUser($this->actors['admin']);
         foreach(['A'=>true,'B'=>false] as $code=>$visible) {
             $this->client->request('GET','/articles');$request=$this->client->getRequest();$context->select($request,$this->actors['admin'],$this->stores[$code]);$request->getSession()->save();
@@ -287,6 +287,73 @@ final class CuratifMaquetteTest extends WebTestCase
         $this->move('entry',1);$this->client->request('POST',$url,array_replace($values,['confirm'=>'1']));self::assertResponseStatusCodeSame(409);
         self::assertFalse((bool)$this->db->fetchOne('SELECT withdrawn FROM stock_levels WHERE article_id=? AND store_id=?',[$this->article,$this->stores['A']]));
         self::assertSame(0,(int)$this->db->fetchOne("SELECT count(*) FROM audit_logs WHERE action='stock.article_withdrawn'"));
+    }
+    public function testDeletedIdentifiersCanBeReusedWithoutReassigningHistoryOrOldQr(): void
+    {
+        $admin=static::getContainer()->get(\App\Administration\CatalogAdministration::class);
+        $catalog=static::getContainer()->get(\App\Access\CatalogDirectory::class);
+        $admin->update($this->actors['admin'],'article',$this->article,(object)['version'=>1,'scan_codes'=>['REUSABLE-CODE']]);
+        $admin->removeArticle($this->actors['admin'],$this->article,2);
+        $new=$admin->create($this->actors['admin'],'article',(object)['sku'=>'NORMAL','name'=>'Nouveau matériel','scan_codes'=>['REUSABLE-CODE']],bin2hex(random_bytes(16)))['data']['id'];
+        self::assertNotSame($this->article,$new);self::assertSame($new,$catalog->resolveCode($this->actors['admin'],'REUSABLE-CODE')['data']['id']);
+        self::assertSame($new,$catalog->resolveCode($this->actors['admin'],'gstock:article:'.$new)['data']['id']);
+        $this->denied(fn()=> $catalog->resolveCode($this->actors['admin'],'gstock:article:'.$this->article),404);
+        self::assertSame(5,(int)$this->db->fetchOne('SELECT quantity FROM stock_levels WHERE article_id=?',[$this->article]));
+        self::assertSame(0,(int)$this->db->fetchOne('SELECT count(*) FROM stock_levels WHERE article_id=?',[$new]));
+        $visible=static::getContainer()->get(\App\Access\StockDirectory::class)->listing($this->actors['admin'],['store_id'=>$this->stores['A']]);self::assertNotContains($this->article,array_column($visible['data'],'article_id'));
+        self::assertSame(5,static::getContainer()->get(\App\Access\StockDirectory::class)->detail($this->actors['admin'],$this->stores['A'],$this->article)['data']['quantity']);
+        $stores=static::getContainer()->get(\App\Administration\StoreAdministration::class);$stores->delete($this->actors['admin'],$this->stores['B']);
+        $replacement=$stores->create($this->actors['admin'],(object)['code'=>'B','name'=>'Magasin B'],bin2hex(random_bytes(16)))['data'];
+        self::assertNotSame($this->stores['B'],$replacement['id']);self::assertSame('B',$replacement['code']);
+    }
+    public function testManagerSeesAssignedUnionAndCanEditSharedArticleOnly(): void
+    {
+        $catalog=static::getContainer()->get(\App\Access\CatalogDirectory::class);$admin=static::getContainer()->get(\App\Administration\CatalogAdministration::class);
+        $this->db->insert('stock_levels',['article_id'=>$this->article,'store_id'=>$this->stores['B'],'quantity'=>0]);
+        $this->db->insert('stock_levels',['article_id'=>$this->cable,'store_id'=>$this->stores['B'],'quantity'=>0]);
+        self::assertSame([$this->article],array_column($catalog->listing($this->actors['manager'],'article')['data'],'id'));
+        $this->denied(fn()=> $catalog->get($this->actors['manager'],'article',$this->cable),404);
+        $admin->update($this->actors['manager'],'article',$this->article,(object)['version'=>1,'name'=>'Nom partagé modifié']);
+        self::assertSame('Nom partagé modifié',$catalog->get($this->actors['admin'],'article',$this->article)['data']['name']);
+        $this->denied(fn()=> $admin->update($this->actors['manager'],'article',$this->cable,(object)['version'=>1,'name'=>'Interdit']),404);
+        $this->db->executeStatement('DELETE FROM user_stores WHERE user_id=?',[$this->actors['manager']->id]);
+        self::assertSame(0,$catalog->listing($this->actors['manager'],'article')['meta']['total']);
+        $this->denied(fn()=> $admin->update($this->actors['manager'],'article',$this->article,(object)['version'=>2,'name'=>'Accès retiré']),404);
+    }
+    public function testArticleCreationCheckboxesAssociateMultipleStoresAndRejectForeignSelectionAtomically(): void
+    {
+        $crawler=$this->client->request('GET','/administration/articles/nouveau');
+        $values=$crawler->selectButton('Créer l’article')->form(['sku'=>'MULTI','name'=>'Multi magasins'])->getPhpValues();$values['store_ids']=array_values($this->stores);
+        $this->client->request('POST','/administration/articles/nouveau',$values);self::assertResponseStatusCodeSame(303);
+        $id=$this->db->fetchOne("SELECT id FROM articles WHERE sku='MULTI'");self::assertSame(2,(int)$this->db->fetchOne('SELECT count(*) FROM stock_levels WHERE article_id=? AND quantity=0',[$id]));
+        self::assertSame(0,(int)$this->db->fetchOne('SELECT count(*) FROM stock_movements WHERE article_id=?',[$id]));
+        $this->client->loginUser($this->actors['manager']);$crawler=$this->client->request('GET','/administration/articles/nouveau');
+        self::assertSelectorNotExists('input[name="store_ids[]"][value="'.$this->stores['B'].'"]');
+        $values=$crawler->selectButton('Créer l’article')->form(['sku'=>'FORGED-MULTI','name'=>'Interdit'])->getPhpValues();$values['store_ids']=array_values($this->stores);
+        $this->client->request('POST','/administration/articles/nouveau',$values);self::assertResponseStatusCodeSame(404);
+        self::assertFalse($this->db->fetchOne("SELECT 1 FROM articles WHERE sku='FORGED-MULTI'"));
+    }
+    public function testReelsCanBeEnabledIndependentlyOfCaAndRemainSeparate(): void
+    {
+        $stores=static::getContainer()->get(\App\Administration\StoreAdministration::class);
+        $stores->update($this->actors['admin'],$this->stores['B'],(object)['ca_enabled'=>false,'reels_enabled'=>true]);
+        $this->client->request('GET','/consommations/nouvelle?store_id='.$this->stores['B']);
+        self::assertSelectorExists('a[href="/consommations/tourets"]:not([hidden])');self::assertSelectorNotExists('a[href="/consommations/outillage-ca"]:not([hidden])');
+        $reels=static::getContainer()->get(CableReels::class);$reels->receive($this->actors['admin'],$this->stores['A'],$this->cable,'SEPARATE-A',500,bin2hex(random_bytes(16)));
+        $reels->receive($this->actors['admin'],$this->stores['B'],$this->cable,'SEPARATE-B',500,bin2hex(random_bytes(16)));
+        self::assertSame('SEPARATE-A',$reels->listing($this->actors['admin'],$this->stores['A'])[0]['reference']);self::assertSame('SEPARATE-B',$reels->listing($this->actors['admin'],$this->stores['B'])[0]['reference']);
+        $stores->update($this->actors['admin'],$this->stores['B'],(object)['reels_enabled'=>false]);
+        $this->denied(fn()=> $reels->listing($this->actors['admin'],$this->stores['B']),409);
+    }
+    public function testQrGeneratorAllowsScopedManagersAndRejectsUsersAndForeignArticles(): void
+    {
+        $this->client->loginUser($this->actors['manager']);$crawler=$this->client->request('GET','/articles/etiquettes-qr?article_id='.$this->article);self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('input[value="'.$this->cable.'"]');
+        $values=$crawler->selectButton('Générer les étiquettes')->form(['copies'=>'2'])->getPhpValues();$values['article_ids']=[$this->article];
+        $this->client->request('POST','/articles/etiquettes-qr',$values);self::assertResponseIsSuccessful();self::assertSelectorCount(2,'.qr-label');self::assertSelectorExists('[data-value="gstock:article:'.$this->article.'"]');
+        $values['article_ids']=[$this->cable];$this->client->request('POST','/articles/etiquettes-qr',$values);self::assertResponseStatusCodeSame(404);self::assertSelectorNotExists('.qr-label');
+        $this->client->request('GET','/articles/etiquettes-qr?article_id='.$this->cable);self::assertResponseStatusCodeSame(404);
+        $this->client->loginUser($this->actors['user']);$this->client->request('GET','/articles/etiquettes-qr');self::assertResponseStatusCodeSame(403);
     }
     public function testNavigationScannerAndRemovedExportFollowNewRequirements(): void
     {

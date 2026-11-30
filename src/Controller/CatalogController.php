@@ -50,7 +50,6 @@ final class CatalogController extends AbstractController
     }
     #[Route('/api/v1/articles/{id}',name:'api_articles_update',methods:['PATCH'],defaults:['kind'=>'article'])]
     #[Route('/api/v1/categories/{id}',name:'api_categories_update',methods:['PATCH'],defaults:['kind'=>'category'])]
-    #[IsGranted('APP_CATALOG_ADMIN')]
     public function update(string $kind,string $id,Request $request,JsonBody $json): JsonResponse
     {
         return $this->json($this->administration->update($this->actor(),$kind,$id,$json->read($request,$kind==='article'?'ArticlePatch':'CategoryPatch')));
@@ -109,13 +108,14 @@ final class CatalogController extends AbstractController
     public function form(string $kind,Request $request,CsrfTokenManagerInterface $csrf,?string $id=null): Response
     {
         $actor=$this->actor();$isNew=$id===null;
-        $this->denyAccessUnlessGranted($kind==='article'&&$isNew?'APP_CATALOG_CREATE':'APP_CATALOG_ADMIN');
+        $this->denyAccessUnlessGranted($kind==='article'?($isNew?'APP_CATALOG_CREATE':'APP_CATALOG_EDIT'):'APP_CATALOG_ADMIN');
         $data=$isNew?($kind==='article'?['sku'=>'','name'=>'','description'=>'','category_id'=>null,'active'=>true,'unit_code'=>'unit','version'=>1]:['name'=>'','parent_id'=>null,'active'=>true]):$this->administration->get($actor,$kind,$id)['data'];
         $tracksReels=$kind==='category'&&$id!==null?(bool)$this->db->fetchOne("SELECT coalesce((to_jsonb(c)->>'tracks_reels')::boolean,false) FROM categories c WHERE id=?",[$id]):false;
         $requestedReels=$request->isMethod('POST')?$request->request->getBoolean('tracks_reels'):$tracksReels;
         $locationStores=$kind==='article'&&$isNew?$this->access->storeOptions($actor,\App\Security\Permission::LOCATION_WRITE):[];
         $locationStore=$request->isMethod('POST')?$request->request->getString('location_store_id'):($locationStores!==[]?($this->context->preferred($request,$actor,$locationStores)??''):'');
         $locationText=$request->isMethod('POST')?$request->request->getString('location'):'';
+        $selectedStores=$request->isMethod('POST')?$request->request->all('store_ids'):($locationStore!==''?[$locationStore]:[]);
         $key=$isNew?bin2hex(random_bytes(16)):'';$tokenId='catalog_'.$kind.'_'.($id??'create');$error=null;$status=200;
         if ($request->isMethod('POST')) {
             try {
@@ -125,7 +125,8 @@ final class CatalogController extends AbstractController
                 $body=(object)['name'=>$request->request->getString('name')];
                 if ($kind==='article') {
                     $body->scan_codes=\App\Access\ArticleCodes::lines($request->request->getString('scan_codes'));
-                    $body->description=$request->request->getString('description');$body->category_id=$request->request->getString('category_id')?:null;
+                    $body->description=$request->request->getString('description');
+                    if($isNew) {$body->store_ids=$selectedStores;}$body->category_id=$request->request->getString('category_id')?:null;
                     if ($isNew) { $body->sku=$request->request->getString('sku'); }
                     else {
                         $version=$request->request->getString('version');if (!preg_match('/^[1-9][0-9]{0,15}$/D',$version)) { throw new ApiProblem(422,'invalid_version','Version de formulaire invalide. Rechargez la fiche.'); }
@@ -143,7 +144,7 @@ final class CatalogController extends AbstractController
                         if($this->db->fetchOne('SELECT 1 FROM stock_movements m JOIN articles a ON a.id=m.article_id WHERE a.category_id=? LIMIT 1',[$categoryId])) {throw new ApiProblem(409,'category_has_history','Ce mode ne peut pas changer sur une catégorie ayant déjà des mouvements. Créez une catégorie dédiée.');}
                         $this->db->executeStatement('UPDATE categories SET tracks_reels=? WHERE id=?',[$requestedReels?'true':'false',$categoryId]);
                     }
-                    if($kind==='article'&&$isNew&&$locationStore!=='') {$this->storeArticles->establish($actor,$locationStore,$result['data']['id']);}
+                    if($kind==='article'&&$isNew&&$locationStore!==''&&$initialLocation!==null) {$this->storeArticles->establish($actor,$locationStore,$result['data']['id']);}
                     if($initialLocation!==null) {$this->locations->save($actor,$locationStore,$result['data']['id'],$initialLocation,0);}
                     return $result;
                 });
@@ -151,7 +152,7 @@ final class CatalogController extends AbstractController
                 return $this->redirectToRoute($kind==='article'?($actor->role==='ADMIN'?'catalog_article_edit':'catalog_article'):'catalog_category_edit',['id'=>$result['data']['id']],303);
             } catch (ApiProblem $problem) { $error=$problem->getMessage();$status=$problem->status; }
         }
-        return $this->render('catalog/form.html.twig',['tracks_reels'=>$requestedReels,'location_stores'=>$locationStores,'location_store'=>$locationStore,'location_text'=>$locationText,'kind'=>$kind,'item'=>$data,'is_new'=>$isNew,'error'=>$error,'token_id'=>$tokenId,'creation_key'=>$key,'scan_codes_text'=>$request->isMethod('POST')?$request->request->getString('scan_codes'):implode("\n",$data['scan_codes']??[]),'categories'=>$this->directory->categoryOptions($actor)],new Response(status:$status));
+        return $this->render('catalog/form.html.twig',['selected_stores'=>$selectedStores,'tracks_reels'=>$requestedReels,'location_stores'=>$locationStores,'location_store'=>$locationStore,'location_text'=>$locationText,'kind'=>$kind,'item'=>$data,'is_new'=>$isNew,'error'=>$error,'token_id'=>$tokenId,'creation_key'=>$key,'scan_codes_text'=>$request->isMethod('POST')?$request->request->getString('scan_codes'):implode("\n",$data['scan_codes']??[]),'categories'=>$this->directory->categoryOptions($actor)],new Response(status:$status));
     }
     private function actor(): StockUser { $actor=$this->getUser();if (!$actor instanceof StockUser) { throw new ApiProblem(401,'authentication_required','Connectez-vous.'); }return $actor; }
 }
