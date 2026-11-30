@@ -16,7 +16,7 @@ use Symfony\Component\Security\Csrf\{CsrfToken,CsrfTokenManagerInterface};
 final class CuratifController extends AbstractController
 {
     public function __construct(private readonly Connection $db,private readonly AccessDirectory $directory,private readonly AccessPolicy $policy,
-        private readonly ToolLending $tools,private readonly CableReels $reels,private readonly StockExtensions $extensions,private readonly StoreContext $context) {}
+        private readonly ToolLending $tools,private readonly CableReels $reels,private readonly StockExtensions $extensions,private readonly StoreContext $context,private readonly CatalogDirectory $catalog) {}
     #[Route('/consommations/outillage-ca',name:'ca_tools',methods:['GET','POST'],priority:20,defaults:['section'=>'consommations'])]
     public function tools(Request $request,CsrfTokenManagerInterface $csrf): Response
     {
@@ -37,7 +37,7 @@ final class CuratifController extends AbstractController
     #[Route('/consommations/tourets',name:'ca_reels',methods:['GET','POST'],priority:20,defaults:['section'=>'consommations'])]
     public function reels(Request $request,CsrfTokenManagerInterface $csrf): Response
     {
-        $actor=$this->actor();$stores=$this->directory->storeOptions($actor,Permission::CONSUMPTION_CREATE);$store=$this->store($request,$actor,$stores);$error=null;$status=200;
+        $actor=$this->actor();$stores=array_values(array_filter($this->directory->storeOptions($actor,Permission::CONSUMPTION_CREATE),static fn($s)=>$s['reels_enabled']));$store=$this->store($request,$actor,$stores);$error=null;$status=200;
         if($request->isMethod('POST')) {try {
             $this->csrf($request,$csrf,'ca_reels');$action=$request->request->getString('action');$length=$this->integer($request->request->getString('length'));$key=$request->request->getString('request_key');
             if($action==='receive') {$this->reels->receive($actor,$store,$request->request->getString('article_id'),$request->request->getString('reference'),$length,$key);}
@@ -46,7 +46,7 @@ final class CuratifController extends AbstractController
             $this->addFlash('success','La longueur du touret a été mise à jour.');return $this->redirectToRoute('ca_reels',['store_id'=>$store],303);
         }catch(ApiProblem $e) {$error=$e->getMessage();$status=$e->status;}catch(\Doctrine\DBAL\Exception $e) {$error='Cette référence existe déjà ou le touret a changé. Rechargez la liste.';$status=409;}}
         try {$items=$store!==''?$this->reels->listing($actor,$store):[];}catch(ApiProblem $e) {throw new HttpException($e->status,$e->getMessage(),$e);}
-        $articles=$this->db->fetchAllAssociative('SELECT a.id,a.name,a.sku FROM articles a JOIN categories c ON c.id=a.category_id WHERE c.tracks_reels AND a.active AND a.deleted_at IS NULL ORDER BY a.name');
+        $scope=$this->catalog->managerScope($actor,'a.id');$articles=$this->db->fetchAllAssociative('SELECT a.id,a.name,a.sku FROM articles a JOIN categories c ON c.id=a.category_id WHERE c.tracks_reels AND a.active AND a.deleted_at IS NULL AND ('.$scope->condition.') ORDER BY a.name',$scope->parameters);
         return $this->render('curatif/reels.html.twig',['stores'=>$stores,'store_id'=>$store,'items'=>$items,'articles'=>$articles,'can_manage'=>in_array($actor->role,['ADMIN','MANAGER'],true),'error'=>$error,'request_key'=>bin2hex(random_bytes(16))],new Response(status:$status));
     }
     #[Route('/consommations/retour-sans-sortie',name:'unlinked_return_new',methods:['GET'],priority:20,defaults:['section'=>'consommations'])]

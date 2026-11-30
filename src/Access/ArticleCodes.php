@@ -18,6 +18,7 @@ final class ArticleCodes
     {
         if (count($codes) > 50) { self::invalid(); }
         $codes = array_map(self::one(...), $codes);
+        foreach($codes as $code) {if(str_starts_with($code,'gstock:article:')) {throw new ApiProblem(422,'reserved_qr_code','Ce QR code est généré par l’application et déjà reconnu. Il n’est pas nécessaire de l’ajouter aux codes de l’article.');}}
         if (count(array_unique($codes, SORT_STRING)) !== count($codes)) {
             throw new ApiProblem(422, 'duplicate_scan_code', 'Un même code apparaît plusieurs fois.');
         }

@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+{% block title %}Générateur de QR codes · Gestion de stock{% endblock %}
+{% block content %}
+<div class="qr-controls"><h1>Générateur de QR codes</h1><p>Un QR code stable par article, à réimprimer à volonté. Les étiquettes A4 portent la référence et le nom. Le scan retrouve l’article ; il ne crée aucun mouvement.</p>
+{% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+<form method="get" class="account-filters"><label>Rechercher un article<input name="q" value="{{ query }}" maxlength="160"></label><button class="button">Rechercher</button></form>
+<p>{{ total }} article(s) autorisé(s). Jusqu’à 100 résultats affichés : utilisez la recherche pour trouver une autre référence.</p>
+<form method="post" action="{{ path('catalog_qr_labels') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token('article_labels') }}">
+<fieldset><legend>Articles à imprimer</legend>{% for article in articles %}<label class="checkbox-row"><input type="checkbox" name="article_ids[]" value="{{ article.id }}" {{ article.id in selection ? 'checked' : '' }}> {{ article.sku }} · {{ article.name }}</label>{% else %}<p>Aucun article dans vos magasins autorisés.</p>{% endfor %}</fieldset>
+<div class="field"><label for="label-copies">Exemplaires par article</label><input id="label-copies" type="number" name="copies" min="1" max="300" value="{{ copies }}" required></div><p>Au plus 300 étiquettes par génération. Vous pourrez générer d’autres planches ensuite.</p><button type="submit" class="button">Générer les étiquettes</button></form></div>
+{% if labels %}<section data-controller="qr-labels"><div class="qr-controls"><p data-qr-labels-target="status" role="status">Préparation des QR codes…</p><button class="button" type="button" data-qr-labels-target="print" data-action="qr-labels#print" disabled>Imprimer / enregistrer en PDF</button><p>Format A4, échelle 100 %, marges 10 mm, sans en-têtes ni pieds de page du navigateur. Découpez les cadres.</p></div>
+<div class="qr-sheet">{% for article in labels %}<article class="qr-label"><div data-qr-labels-target="code" data-value="gstock:article:{{ article.id }}"></div><strong>{{ article.sku }}</strong><span>{{ article.name }}</span></article>{% endfor %}</div></section>{% endif %}
+{% endblock %}

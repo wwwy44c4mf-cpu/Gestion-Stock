@@ -7719,6 +7719,10 @@
           "ca_enabled": {
             "type": "boolean",
             "description": "Afficher les opérations Curatif Antennaire de ce magasin."
+          },
+          "reels_enabled": {
+            "type": "boolean",
+            "description": "Activer les tourets de câble indépendamment de l’outillage CA."
           }
         },
         "additionalProperties": false,
@@ -7763,6 +7767,10 @@
           "ca_enabled": {
             "type": "boolean",
             "description": "Afficher les opérations Curatif Antennaire de ce magasin."
+          },
+          "reels_enabled": {
+            "type": "boolean",
+            "description": "Activer les tourets de câble indépendamment de l’outillage CA."
           }
         },
         "additionalProperties": false,
@@ -7801,6 +7809,10 @@
             "type": "string",
             "maxLength": 40,
             "minLength": 1
+          },
+          "reels_enabled": {
+            "type": "boolean",
+            "description": "Activer les tourets de câble indépendamment de l’outillage CA."
           }
         },
         "additionalProperties": false,
@@ -8007,6 +8019,16 @@
               "minLength": 1,
               "maxLength": 512
             }
+          },
+          "store_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "maxItems": 100,
+            "description": "Magasins initiaux autorisés, associés à zéro."
           }
         },
         "additionalProperties": false,

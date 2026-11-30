@@ -1,1 +1,1 @@
-export { BrowserMultiFormatReader } from '@zxing/browser';
+export { BrowserMultiFormatReader, BrowserQRCodeSvgWriter } from '@zxing/browser';

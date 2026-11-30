@@ -37,3 +37,9 @@ La recette locale du lecteur se lance avec `node --test tests/scan_camera_test.m
 ## Évolution du parcours de retour
 
 Le [retour par article et quantité](retours-depot-magasin-favori.md) permet de scanner puis confirmer la quantité dans le magasin de dépôt choisi, sans sélectionner une consommation d’origine. Les paragraphes décrivant la sélection d’une consommation concernent le parcours détaillé conservé.
+
+## Étiquettes générées par l’application
+
+Un générateur est disponible aux administrateurs et gestionnaires depuis Articles et sur la fiche après création. Les gestionnaires ne voient que les articles de leurs magasins actifs attribués. Choisir les références et le nombre d’exemplaires, puis imprimer la planche A4 à découper ou l’enregistrer en PDF. Le QR reste identique lors des réimpressions.
+
+Le QR utilise une identité propre à la fiche et reste indépendant des codes fournisseurs. La réutilisation d’une référence commerciale après suppression ne réaffecte pas les anciens QR à la nouvelle fiche. Un article supprimé n’est plus résolu par son ancien QR. Aucun mouvement n’est créé par la génération ou l’impression.

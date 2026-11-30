@@ -107,13 +107,15 @@ final class CatalogTest extends WebTestCase
     public function testRolesReadOnlyGlobalCatalogueAndCsrf(): void
     {
         $this->login();$id=$this->article()['data']['id'];$cat=$this->category()['data']['id'];
+        $store=$this->db->fetchOne("INSERT INTO stores(code,name) VALUES('OWN','Own') RETURNING id");$this->db->insert('user_stores',['user_id'=>$this->ids['manager'],'store_id'=>$store]);$this->db->insert('stock_levels',['article_id'=>$id,'store_id'=>$store,'quantity'=>0]);
+
         foreach(['manager','user'] as $name) {
             $this->login($name);
             foreach(['/api/v1/articles','/api/v1/articles/'.$id,'/api/v1/categories','/articles','/categories','/articles/'.$id] as $path) { $this->client->request('GET',$path);self::assertResponseIsSuccessful(); }
-            self::assertSelectorNotExists('a[href="/administration/articles/'.$id.'/modifier"]');
+            self::assertSame($name==='manager'?1:0,$this->client->getCrawler()->filter('a[href="/administration/articles/'.$id.'/modifier"]')->count());
             $this->article(['sku'=>'FORBIDDEN']);self::assertResponseStatusCodeSame($name==='manager'?201:403);$this->category(['name'=>'Forbidden']);self::assertResponseStatusCodeSame(403);
-            $this->send('PATCH','/api/v1/articles/'.$id,['version'=>1,'active'=>false]);self::assertResponseStatusCodeSame(403);$this->send('PATCH','/api/v1/categories/'.$cat,['name'=>'Forbidden']);self::assertResponseStatusCodeSame(403);
-            foreach(['/administration/articles/nouveau','/administration/articles/'.$id.'/modifier','/administration/categories/nouvelle','/administration/categories/'.$cat.'/modifier'] as $path) { $this->client->request('GET',$path);self::assertResponseStatusCodeSame($name==='manager'&&$path==='/administration/articles/nouveau'?200:403); }
+            $this->send('PATCH','/api/v1/articles/'.$id,['version'=>1,'active'=>false]);self::assertResponseStatusCodeSame($name==='manager'?200:403);$this->send('PATCH','/api/v1/categories/'.$cat,['name'=>'Forbidden']);self::assertResponseStatusCodeSame(403);
+            foreach(['/administration/articles/nouveau','/administration/articles/'.$id.'/modifier','/administration/categories/nouvelle','/administration/categories/'.$cat.'/modifier'] as $path) { $this->client->request('GET',$path);self::assertResponseStatusCodeSame($name==='manager'&&in_array($path,['/administration/articles/nouveau','/administration/articles/'.$id.'/modifier'],true)?200:403); }
         }
         $this->login();$this->client->request('POST','/api/v1/articles',server:['CONTENT_TYPE'=>'application/json','HTTP_IDEMPOTENCY_KEY'=>'csrf-key-123'],content:'{"sku":"NO-CSRF","name":"X"}');self::assertResponseStatusCodeSame(403);
         self::assertSame(2,(int)$this->db->fetchOne('SELECT count(*) FROM articles'));

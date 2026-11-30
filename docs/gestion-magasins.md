@@ -4,7 +4,7 @@ Le menu **Magasins** affiche les magasins autorisés. Les administrateurs dispos
 
 ## Création et modification
 
-- Code obligatoire, 40 caractères maximum ; unique sans distinction de casse ni d’espaces périphériques. Un code de magasin désactivé reste réservé. Le code est modifiable par un administrateur après création. L’identifiant du magasin reste stable : affectations, favoris, stocks et historiques sont conservés.
+- Code obligatoire, 40 caractères maximum ; unique sans distinction de casse ni d’espaces périphériques. Un code de magasin désactivé reste réservé ; celui d’un magasin supprimé peut être réutilisé pour une nouvelle fiche. Le code est modifiable par un administrateur après création. L’identifiant du magasin reste stable : affectations, favoris, stocks et historiques sont conservés.
 - Nom obligatoire, 160 caractères maximum. Description facultative, 5 000 caractères maximum ; adresse facultative, 1 000 caractères maximum. Une adresse vide est enregistrée comme absente.
 - Statut actif par défaut, modifiable à la création et ensuite. Les champs texte sont validés en UTF-8 ; caractères nuls et valeurs hors limites sont refusés. Les textes saisis sont échappés à l’affichage.
 - Les formulaires fonctionnent sans JavaScript et sont protégés par un jeton CSRF. Un double envoi de création reprend le résultat initial ; une même clé avec un contenu différent produit un conflit.

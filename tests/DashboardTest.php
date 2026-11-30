@@ -83,7 +83,7 @@ final class DashboardTest extends WebTestCase
     public function testScopesMissingBalancesAndLiveRevocation(): void {
         $this->login('manager');$d=$this->data();self::assertSame(2,$d['out_of_stock_references']);self::assertSame(0,$d['below_threshold_references']);
         $this->login('admin');$d=$this->data();self::assertSame(8,$d['out_of_stock_references']);self::assertSame(7,$d['movements_on_period']);self::assertSame('36',$d['consumption']['consumed_quantity']);
-        $this->login('unassigned');$d=$this->data();self::assertSame(0,$d['out_of_stock_references']);self::assertSame(0,$d['movements_on_period']);self::assertSame('0',$d['consumption']['consumed_quantity']);self::assertSame(1,$d['active_articles']);
+        $this->login('unassigned');$d=$this->data();self::assertSame(0,$d['out_of_stock_references']);self::assertSame(0,$d['movements_on_period']);self::assertSame('0',$d['consumption']['consumed_quantity']);self::assertSame(0,$d['active_articles']);
         $this->login('manager');$this->data('?store_id='.$this->stores['SECRET']);self::assertResponseStatusCodeSame(404);$this->data('?store_id='.$this->stores['D']);self::assertResponseStatusCodeSame(404);
         $this->db->executeStatement('DELETE FROM user_stores WHERE user_id=?',[$this->users['manager']]);$d=$this->data();self::assertSame(0,$d['movements_on_period']);self::assertSame(0,$d['out_of_stock_references']);
     }

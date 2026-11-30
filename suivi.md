@@ -1001,3 +1001,9 @@ Demandes regroupées dans [le cadrage de la maquette](docs/maquette-evolutions.m
 - 20 novembre 2026 : MAG-03 et NOT-04 prêts en maquette. Recette 520 tests / 6 281 assertions et 920 requêtes, stocks cohérents. Parcours mobile et trois aperçus de mails validés automatiquement. Validation utilisateur attendue avant publication et production.
 
 - 21 novembre 2026 : l’exploitant valide les codes de magasins modifiables et les trois aperçus de mails, puis autorise la production de MAG-03 / NOT-04 (#132, #133). Livraison préparée depuis 97626c5237bf7fe2678f377a9bb46d02d16c5665, sans migration et sans changement d’image de base. Installation Portainer à confirmer après les contrôles de livraison.
+
+- 30 novembre 2026 : nouveau lot demandé et précisé une question à la fois. Issues #135 à #140 créées. Réutilisation des identifiants supprimés avec historique conservé ; tourets indépendants par magasin ; création multi-magasins ; édition directe gestionnaire avec effet global accepté ; catalogue gestionnaire limité aux affectations ; générateur QR pour administrateurs et gestionnaires, réimpression A4. Développement et recette en maquette uniquement. Voir docs/maquette-magasins-qr.md.
+
+- 30 novembre 2026 : maquette complète #135 à #140 prête pour validation locale sur http://127.0.0.1:18793. Recette 525 tests / 6 308 assertions, 22 tests JavaScript, 920 requêtes sans écart ; droits et derniers masquages contrôlés séparément. Affectations multiples, gestionnaire, tourets et QR testés au navigateur. Planches A4 rendues et inspectées, étiquettes entières sur chaque page et cas des noms longs vérifié. Aucun code publié ni changement de production pour ce lot.
+
+- 30 novembre 2026 : l’exploitant autorise la mise en production du lot #135 à #140. Préparation de la branche dédiée depuis a5fb9155, avec migration 27 et conservation de l’image PostgreSQL actuelle. Contrôles GitHub et installation serveur à suivre.

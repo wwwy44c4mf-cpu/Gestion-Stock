@@ -56,7 +56,7 @@ final class CatalogDeletionTest extends WebTestCase
     }
     private function article(string $sku = 'REMOVE-ME', ?string $category = null): array
     {
-        $result = $this->api('POST', '/api/v1/articles', ['sku'=>$sku,'name'=>'Article '.$sku,'category_id'=>$category,'scan_codes'=>['CODE-'.$sku]]);
+        $result = $this->api('POST', '/api/v1/articles', ['sku'=>$sku,'name'=>'Article '.$sku,'category_id'=>$category,'scan_codes'=>['CODE-'.$sku],'store_ids'=>[$this->stores['A']]]);
         self::assertResponseStatusCodeSame(201); return $result['data'];
     }
     private function stockedArticle(): array
@@ -84,13 +84,13 @@ final class CatalogDeletionTest extends WebTestCase
         self::assertSame(1, (int)$this->db->fetchOne("SELECT count(*) FROM audit_logs WHERE action='article.deleted'"));
         self::assertSame($this->users['manager'], $this->db->fetchOne("SELECT actor_id FROM audit_logs WHERE action='article.deleted'"));
     }
-    public function testAdminCanRemoveAndUnusedArticleAlsoStaysReserved(): void
+    public function testAdminCanRemoveAndReuseAnUnusedReference(): void
     {
         $article = $this->article();
         $this->api('DELETE', '/api/v1/articles/'.$article['id'], ['version'=>1]); self::assertResponseIsSuccessful();
         self::assertSame(1, (int)$this->db->fetchOne('SELECT count(*) FROM articles'));
-        $this->api('POST', '/api/v1/articles', ['sku'=>$article['sku'],'name'=>'Duplicate']); self::assertResponseStatusCodeSame(409);
-        $this->api('POST', '/api/v1/articles', ['sku'=>'OTHER','name'=>'Other','scan_codes'=>$article['scan_codes']]); self::assertResponseStatusCodeSame(409);
+        $this->api('POST', '/api/v1/articles', ['sku'=>$article['sku'],'name'=>'Nouvelle référence']); self::assertResponseStatusCodeSame(201);
+        $this->api('POST', '/api/v1/articles', ['sku'=>'OTHER','name'=>'Other','scan_codes'=>$article['scan_codes']]); self::assertResponseStatusCodeSame(201);
     }
     public function testRemovedArticleDisappearsFromEveryCatalogFilterButRetainsReadableStockAndScan(): void
     {
@@ -106,11 +106,10 @@ final class CatalogDeletionTest extends WebTestCase
             $this->client->request('GET', '/articles/'.$article['id']); self::assertResponseIsSuccessful(); self::assertSelectorTextContains('main', 'supprimé du catalogue');
             self::assertSelectorNotExists('a[href="/administration/articles/'.$article['id'].'/modifier"]');
             self::assertSelectorNotExists('a[href="/articles/'.$article['id'].'/supprimer"]');
-            $scan = $this->api('POST', '/api/v1/articles/resolve-code', ['code'=>'CODE-REMOVE-ME']); self::assertResponseIsSuccessful();
-            self::assertSame($article['id'], $scan['data']['id']); self::assertFalse($scan['data']['active']);
+            $this->api('POST', '/api/v1/articles/resolve-code', ['code'=>'CODE-REMOVE-ME']); self::assertResponseStatusCodeSame(404);
         }
     }
-    public function testOrdinaryUserCannotSeeOrInvokeRemovalAndManagerDoesNotGainEditing(): void
+    public function testOrdinaryUserCannotRemoveAndManagerCanEditOwnArticle(): void
     {
         $article = $this->article(); $id = $article['id'];
         $this->login('user');
@@ -121,7 +120,7 @@ final class CatalogDeletionTest extends WebTestCase
         $this->api('DELETE', '/api/v1/articles/'.$id, ['version'=>1]); self::assertResponseStatusCodeSame(403);
         $this->login('manager');
         $this->client->request('GET', '/articles/'.$id); self::assertSelectorExists('a[href="/articles/'.$id.'/supprimer"]');
-        $this->api('PATCH', '/api/v1/articles/'.$id, ['version'=>1,'name'=>'Forbidden']); self::assertResponseStatusCodeSame(403);
+        $this->api('PATCH', '/api/v1/articles/'.$id, ['version'=>1,'name'=>'Modification autorisée']); self::assertResponseIsSuccessful();
         self::assertNull($this->db->fetchOne('SELECT deleted_at FROM articles WHERE id=?', [$id]));
     }
     public function testConfirmationAndApiRequireCsrfAndAReadDoesNotDelete(): void

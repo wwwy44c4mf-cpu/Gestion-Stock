@@ -82,3 +82,18 @@
 
 .location-panel{display:block;background:#fff4e9;border:1px solid #ffc18a;border-radius:8px;padding:16px;margin:20px 0}.location-panel p:last-child:empty{display:none}.location-panel input{max-width:100%}.location-panel .field{margin-top:12px}
 .tool-grid,.reel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin:20px 0}.tool-choice{display:flex;gap:14px;align-items:center;border:1px solid #d9d9d9;border-radius:10px;padding:18px;background:#fff}.tool-choice input{width:22px;height:22px;flex-shrink:0}.tool-unavailable{background:#eee;color:#666}.tool-loan{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #ddd}.reel-length{font-size:1.2rem}.order-badge{display:inline-block;padding:4px 8px;background:#fff0df;color:#7d3c00;border-radius:6px;font-weight:700}
+
+[data-reels-operation][hidden]{display:none!important}
+
+.qr-sheet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;max-width:190mm;background:#fff;color:#000}
+.qr-label{border:1px dashed #888;box-sizing:border-box;min-width:0;min-height:55mm;height:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2mm;text-align:center;break-inside:avoid}
+.qr-label svg{width:34mm;height:34mm;background:#fff;flex-shrink:0}.qr-label strong,.qr-label span{max-width:100%;overflow-wrap:anywhere;font-size:10pt;line-height:1.15}.qr-label span{font-size:8pt}
+@media(max-width:600px){.qr-sheet{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{
+@page{size:A4;margin:10mm}
+html,body,.shell,.workspace,.main-content,main,section{display:block!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important;max-width:none!important}
+.skip-link,.sidebar,.topbar,footer,.breadcrumbs,.context-note,.qr-controls{display:none!important}
+.qr-sheet{display:block!important;width:190mm;max-width:190mm!important;font-size:0;line-height:0;background:#fff!important}
+.qr-label{display:inline-flex!important;width:calc(190mm / 3);min-height:55mm;height:auto;vertical-align:top;break-inside:avoid;page-break-inside:avoid;font-size:10pt;line-height:1.15;background:#fff}
+a{color:#000;text-decoration:none}
+}

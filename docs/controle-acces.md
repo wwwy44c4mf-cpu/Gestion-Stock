@@ -51,3 +51,5 @@ Les API disponibles dans ce lot sont `GET /api/v1/stores`, `GET /api/v1/stores/{
 La permission globale `APP_CATALOG_DELETE` autorise uniquement le retrait d’un article du catalogue. Elle est revérifiée en base après verrouillage et ne donne pas accès aux créations ou modifications administratives. La suppression est possible même si un magasin possède encore du stock ; les règles habituelles de lecture, de retour et d’ajustement restent applicables. Voir [CAT-02](suppression-articles.md).
 
 Les [évolutions de périmètre du 16 novembre](magasins-articles-perimetres.md), encore en maquette, remplacent l’ancienne autorisation de mouvement des techniciens dans tout magasin actif. Les historiques personnels déjà autorisés sont conservés ; les sélecteurs ne proposent que les affectations actuelles.
+
+Les [évolutions du 30 novembre](maquette-magasins-qr.md), encore en maquette, permettent aux gestionnaires de modifier directement la fiche commune d’un article de leurs magasins. Le catalogue en mode Tous mes magasins et les QR sont limités à leurs affectations actives. Les catégories restent administrateur uniquement.

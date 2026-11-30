@@ -1,7 +1,8 @@
 {% extends 'base.html.twig' %}
 {% block title %}{{ kind == 'article' ? 'Articles' : 'Catégories' }} · Gestion de stock{% endblock %}
 {% block content %}
-{% set can_manage = is_granted('APP_CATALOG_ADMIN') %}
+{% if is_granted('APP_CATALOG_EDIT') %}<p class="qr-controls"><a class="button" href="{{ path('catalog_qr_labels') }}">Générer des QR codes</a></p>{% endif %}
+{% set can_manage = is_granted(kind|default('article') == 'article' ? 'APP_CATALOG_EDIT' : 'APP_CATALOG_ADMIN') %}
 {% set can_create = kind == 'article' ? is_granted('APP_CATALOG_CREATE') : can_manage %}
 {% set category_names = {} %}{% for category in categories %}{% set category_names = category_names|merge({(category.id):category.name}) %}{% endfor %}
 <div class="page-heading"><div><p class="eyebrow">CATALOGUE COMMUN</p><h1>{{ kind == 'article' ? 'Articles' : 'Catégories' }}</h1><p class="subtitle">{{ kind == 'article' ? 'Vos fournitures, identifiées par une référence unique.' : 'Organisez le catalogue par catégories.' }}</p></div>{% if can_create %}<a class="button" href="{{ path(kind == 'article' ? 'catalog_article_new' : 'catalog_category_new') }}">{{ kind == 'article' ? 'Créer un article' : 'Créer une catégorie' }}</a>{% endif %}</div>
