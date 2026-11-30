@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BrowserMultiFormatReader, BrowserQRCodeSvgWriter } from '../public/assets/vendor/zxing.js';
+import { readFile } from 'node:fs/promises';
+
+// Load the browser ESM bundle explicitly, independent of Node's .js defaults.
+const vendorSource = await readFile(new URL('../public/assets/vendor/zxing.js', import.meta.url), 'utf8');
+const { BrowserMultiFormatReader, BrowserQRCodeSvgWriter } = await import(
+    `data:text/javascript;base64,${Buffer.from(vendorSource).toString('base64')}`
+);
 
 test('generated labels decode to a stable article identity, independent of reused SKU', () => {
     const original = globalThis.document;
